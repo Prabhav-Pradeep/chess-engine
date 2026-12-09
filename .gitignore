@@ -1,0 +1,10 @@
+# build outputs
+*.exe
+*.o
+node_modules/
+dist/
+__pycache__/
+.venv/
+
+# local tools / large binaries
+bin/
