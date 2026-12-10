@@ -1,7 +1,9 @@
 // `chess search-test`: small positions that each check one search/eval behaviour.
+#include <chrono>
 #include <cstdio>
 #include <string>
 
+#include "ordering.h"
 #include "search.h"
 
 namespace {
@@ -56,6 +58,64 @@ bool search_test() {
                     ok ? "OK" : "FAIL");
         if (!ok) std::printf("    hint: %s\n", c.hint);
     }
+    // ---- move ordering (MVV-LVA) ----
+    {
+        Position p("4k3/8/8/3q1p2/4P3/8/8/3QK3 w - - 0 1");
+        int pxq = score_move(p, p.parse_uci_move("e4d5"));
+        int qxq = score_move(p, p.parse_uci_move("d1d5"));
+        int pxp = score_move(p, p.parse_uci_move("e4f5"));
+        int quiet = score_move(p, p.parse_uci_move("e1e2"));
+        bool ok = pxq > qxq && qxq > pxp && pxp > quiet;
+        total++;
+        passed += ok;
+        std::printf("%-28s PxQ %d > QxQ %d > PxP %d > quiet %d  %s\n", "ordering: MVV-LVA", pxq, qxq, pxp, quiet,
+                    ok ? "OK" : "FAIL");
+        if (!ok) std::printf("    hint: victim value must dominate; attacker value only breaks ties\n");
+    }
+    {
+        Position p("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1");
+        int ep = score_move(p, p.parse_uci_move("e5d6"));
+        int quiet = score_move(p, p.parse_uci_move("e1e2"));
+        bool ok = ep > quiet;
+        total++;
+        passed += ok;
+        std::printf("%-28s ep %d > quiet %d  %s\n", "ordering: en passant", ep, quiet, ok ? "OK" : "FAIL");
+        if (!ok) std::printf("    hint: an en-passant capture lands on an empty square; the victim is a pawn\n");
+    }
+
     std::printf("\n%d/%d passed\n", passed, total);
     return passed == total;
+}
+
+// `chess bench`: fixed-depth searches on fixed positions. The node count is
+// deterministic, so it tells you exactly how much an improvement prunes;
+// the time tells you whether it paid for itself.
+void bench() {
+    struct BenchCase {
+        const char* name;
+        const char* fen;
+        int depth;
+    };
+    static const BenchCase Cases[] = {
+        {"startpos", "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", 6},
+        {"italian", "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4", 4},
+        {"kiwipete", "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1", 3},
+        {"endgame", "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1", 7},
+    };
+    Searcher searcher;
+    uint64_t total_nodes = 0;
+    auto t0 = std::chrono::steady_clock::now();
+    for (const auto& c : Cases) {
+        SearchLimits lim;
+        lim.depth = c.depth;
+        auto t = std::chrono::steady_clock::now();
+        SearchResult r = searcher.think(Position(c.fen), lim, false);
+        double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count();
+        total_nodes += r.nodes;
+        std::printf("%-10s depth %d  nodes %12llu  %8.2fs  best %s\n", c.name, c.depth, (unsigned long long)r.nodes, s,
+                    move_to_uci(r.best).c_str());
+    }
+    double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    std::printf("\nTOTAL nodes %llu  time %.2fs  nps %.0f\n", (unsigned long long)total_nodes, secs,
+                total_nodes / secs);
 }

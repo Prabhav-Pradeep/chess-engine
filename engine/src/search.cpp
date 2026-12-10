@@ -1,5 +1,5 @@
 #include "search.h"
-
+#include "ordering.h"
 #include <algorithm>
 #include <string>
 
@@ -12,6 +12,7 @@ int Searcher::negamax(Position& pos, int depth, int ply, int alpha, int beta) {
     int legal_moves = 0;
     MoveList list;
     generate_pseudo_legal(pos, list);
+    order_moves(pos, list);
     for(Move move: list){
         if(!pos.make_move(move)){
             continue;
@@ -35,6 +36,7 @@ int Searcher::quiescence(Position& pos, int ply, int alpha, int beta) {
     if(stand_pat>alpha) alpha = stand_pat;
     MoveList list;
     generate_pseudo_legal(pos, list);
+    order_moves(pos, list);
     for(Move move: list){
         if(!is_capture(move)){
             continue;
@@ -108,7 +110,7 @@ SearchResult Searcher::think(const Position& root, const SearchLimits& lim, bool
     if (lim.movetime > 0) {
         soft_limit_ms = hard_limit_ms = lim.movetime;
     } else if (time_left >= 0 && !lim.infinite) {
-        const int moves_left = lim.movestogo > 0 ? lim.movestogo : 30;
+        const int moves_left = lim.movestogo > 0 ? lim.movestogo : 40;
         const int64_t alloc = time_left / moves_left + inc * 3 / 4;
         hard_limit_ms = std::max<int64_t>(5, std::min(alloc * 2, time_left / 2) - 30);
         soft_limit_ms = alloc / 2;  // the next iteration usually costs more than all previous ones

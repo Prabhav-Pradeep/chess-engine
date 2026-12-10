@@ -8,6 +8,7 @@
 #include "uci.h"
 
 bool search_test();  // search_test.cpp
+void bench();        // search_test.cpp
 
 static void usage() {
     std::printf(
@@ -15,6 +16,7 @@ static void usage() {
         "  chess                            UCI mode (what GUIs and the server use)\n"
         "  chess perft-test                 run the perft suite\n"
         "  chess search-test                run the search/eval suite\n"
+        "  chess bench                      fixed-depth node/time benchmark\n"
         "  chess perft <depth> [fen...]     per-move node counts (debugging)\n"
         "  chess print [fen...]             print a position\n");
 }
@@ -35,6 +37,10 @@ int main(int argc, char** argv) {
 
     if (cmd == "perft-test") return perft_test() ? 0 : 1;
     if (cmd == "search-test") return search_test() ? 0 : 1;
+    if (cmd == "bench") {
+        bench();
+        return 0;
+    }
     if (cmd == "perft" && argc >= 3) {
         Position pos(fen_from(3));
         perft_divide(pos, std::atoi(argv[2]));
