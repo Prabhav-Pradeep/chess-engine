@@ -1,12 +1,45 @@
 // `chess search-test`: small positions that each check one search/eval behaviour.
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <string>
 
+#include "eval.h"
 #include "ordering.h"
 #include "search.h"
 
 namespace {
+
+// Colour-flip a FEN: mirror the board top to bottom, swap piece colours,
+// side to move, castling rights and the en-passant rank. A correct evaluation
+// gives the flipped position exactly the same (side-to-move) score.
+std::string mirror_fen(const std::string& fen) {
+    std::string fields[6];
+    size_t start = 0;
+    for (int i = 0; i < 6; i++) {
+        size_t sp = fen.find(' ', start);
+        fields[i] = fen.substr(start, sp == std::string::npos ? std::string::npos : sp - start);
+        if (sp == std::string::npos) break;
+        start = sp + 1;
+    }
+    auto swap_case = [](char c) { return char(std::isupper(c) ? std::tolower(c) : std::toupper(c)); };
+
+    std::string ranks[8], board;
+    int r = 0;
+    for (char c : fields[0]) {
+        if (c == '/') r++;
+        else ranks[r] += swap_case(c);
+    }
+    for (int i = 7; i >= 0; i--) board += ranks[i] + (i ? "/" : "");
+
+    std::string castle = fields[2] == "-" ? "-" : "";
+    if (castle.empty())
+        for (char c : fields[2]) castle += swap_case(c);
+    std::string ep = fields[3];
+    if (ep != "-") ep[1] = ep[1] == '3' ? '6' : '3';
+    return board + " " + (fields[1] == "w" ? "b" : "w") + " " + castle + " " + ep + " " + fields[4] + " " +
+           fields[5];
+}
 
 enum class Check { BestMoveIs, BestMoveIsNot, ScoreIs };
 
@@ -81,6 +114,49 @@ bool search_test() {
         passed += ok;
         std::printf("%-28s ep %d > quiet %d  %s\n", "ordering: en passant", ep, quiet, ok ? "OK" : "FAIL");
         if (!ok) std::printf("    hint: an en-passant capture lands on an empty square; the victim is a pawn\n");
+    }
+
+    // ---- evaluation (piece-square tables) ----
+    auto eval_of = [](const char* fen) { return evaluate(Position(fen)); };
+    {
+        int e7 = eval_of("4k3/4P3/8/8/8/8/8/4K3 w - - 0 1");
+        int e2 = eval_of("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1");
+        bool ok = e7 > e2;
+        total++;
+        passed += ok;
+        std::printf("%-28s e7 %d > e2 %d  %s\n", "eval: advanced pawn", e7, e2, ok ? "OK" : "FAIL");
+        if (!ok) std::printf("    hint: the tables are written rank 8 first; a1 = 0 in our numbering\n");
+    }
+    {
+        int centre = eval_of("4k3/8/8/8/4N3/8/8/4K3 w - - 0 1");
+        int corner = eval_of("4k3/8/8/8/8/8/8/N3K3 w - - 0 1");
+        bool ok = centre > corner;
+        total++;
+        passed += ok;
+        std::printf("%-28s Ne4 %d > Na1 %d  %s\n", "eval: centralised knight", centre, corner, ok ? "OK" : "FAIL");
+        if (!ok) std::printf("    hint: is the PST bonus being added at all?\n");
+    }
+    {
+        static const char* Fens[] = {
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
+            "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+            "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+            "4k3/8/8/8/4N3/8/8/4K3 w - - 0 1",
+            "4k3/8/8/8/Q7/8/8/4K3 w - - 0 1",  // queen table is not left-right symmetric
+        };
+        bool ok = true;
+        for (const char* f : Fens) {
+            int a = eval_of(f), b = evaluate(Position(mirror_fen(f)));
+            if (a != b) {
+                ok = false;
+                std::printf("    %d vs mirrored %d: %s\n", a, b, f);
+            }
+        }
+        total++;
+        passed += ok;
+        std::printf("%-28s %s\n", "eval: colour symmetry", ok ? "OK" : "FAIL");
+        if (!ok) std::printf("    hint: Black's index must be White's mirrored top to bottom (same file, flipped rank)\n");
     }
 
     std::printf("\n%d/%d passed\n", passed, total);
