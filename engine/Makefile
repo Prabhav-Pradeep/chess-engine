@@ -11,7 +11,7 @@ else
 endif
 
 $(OUT): $(SRC) $(wildcard src/*.h)
-	$(CXX) $(CXXFLAGS) $(SRC) -o $(OUT) -static
+	$(CXX) $(CXXFLAGS) $(SRC) -o $(OUT) -static -pthread
 
 clean:
 	-del /Q $(OUT) 2>NUL || rm -f $(OUT)

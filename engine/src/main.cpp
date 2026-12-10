@@ -5,18 +5,26 @@
 #include "bitboard.h"
 #include "perft.h"
 #include "position.h"
+#include "uci.h"
+
+bool search_test();  // search_test.cpp
 
 static void usage() {
     std::printf(
         "usage:\n"
+        "  chess                            UCI mode (what GUIs and the server use)\n"
         "  chess perft-test                 run the perft suite\n"
+        "  chess search-test                run the search/eval suite\n"
         "  chess perft <depth> [fen...]     per-move node counts (debugging)\n"
         "  chess print [fen...]             print a position\n");
 }
 
 int main(int argc, char** argv) {
     init_attacks();
-    if (argc < 2) { usage(); return 0; }  // the UCI loop goes here in milestone 2
+    if (argc < 2) {
+        uci_loop();
+        return 0;
+    }
 
     std::string cmd = argv[1];
     auto fen_from = [&](int i) {
@@ -26,6 +34,7 @@ int main(int argc, char** argv) {
     };
 
     if (cmd == "perft-test") return perft_test() ? 0 : 1;
+    if (cmd == "search-test") return search_test() ? 0 : 1;
     if (cmd == "perft" && argc >= 3) {
         Position pos(fen_from(3));
         perft_divide(pos, std::atoi(argv[2]));
