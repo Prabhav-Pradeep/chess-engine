@@ -14,6 +14,7 @@ struct StateInfo {
     int castling;
     int ep;
     int halfmove;
+    uint64_t key;  // Zobrist key BEFORE the move
 };
 
 class Position {
@@ -28,6 +29,7 @@ public:
     int ep = NO_SQ;       // en-passant target square (the square *behind* the double-pushed pawn)
     int halfmove = 0;     // 50-move-rule counter
     int fullmove = 1;
+    uint64_t key = 0;     // Zobrist hash of everything above (see zobrist.h)
 
     std::vector<StateInfo> history;
 
@@ -47,6 +49,10 @@ public:
     int king_sq(Color c) const { return lsb(pieces[make_piece(c, KING)]); }
     bool is_square_attacked(int sq, Color by) const;
     bool in_check() const { return is_square_attacked(king_sq(side), ~side); }
+
+    // Builds the Zobrist key from scratch. Slow (visits every piece): used by
+    // set_fen and by `chess hash-test` to check the incremental key.
+    uint64_t compute_key() const;
 
     Move parse_uci_move(const std::string& s);  // "e2e4" -> the matching legal move, or MOVE_NONE
 

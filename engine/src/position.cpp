@@ -7,6 +7,7 @@
 
 #include "bitboard.h"
 #include "movegen.h"
+#include "zobrist.h"
 
 static const char* PieceChars = "PNBRQKpnbrqk";
 
@@ -47,6 +48,7 @@ void Position::clear() {
     ep = NO_SQ;
     halfmove = 0;
     fullmove = 1;
+    key = 0;
     history.clear();
 }
 
@@ -55,10 +57,12 @@ void Position::put_piece(int sq, Piece p) {
     occ[color_of(p)] |= bb(sq);
     occ[BOTH] |= bb(sq);
     board[sq] = p;
+    key^=Zobrist::piece[p][sq];
 }
 
 void Position::remove_piece(int sq) {
     Piece p = board[sq];
+    key^=Zobrist::piece[p][sq];
     pieces[p] &= ~bb(sq);
     occ[color_of(p)] &= ~bb(sq);
     occ[BOTH] &= ~bb(sq);
@@ -96,6 +100,7 @@ void Position::set_fen(const std::string& fen) {
         if (c == 'q') castling |= BQ_CASTLE;
     }
     ep = (eps.size() == 2) ? (eps[1] - '1') * 8 + (eps[0] - 'a') : NO_SQ;
+    key = compute_key();
 }
 
 std::string Position::fen() const {
@@ -155,7 +160,7 @@ bool Position::make_move(Move m) {
     const Color us = side, them = ~side;
     const Piece moving = board[from];
 
-    StateInfo st{m, NO_PIECE, castling, ep, halfmove};
+    StateInfo st{m, NO_PIECE, castling, ep, halfmove, key};
     halfmove++;
 
     if (fl == EP_CAPTURE) {
@@ -176,11 +181,16 @@ bool Position::make_move(Move m) {
     if (fl == KING_CASTLE) move_piece(from + 3, from + 1);   // h-rook -> f-file
     if (fl == QUEEN_CASTLE) move_piece(from - 4, from - 1);  // a-rook -> d-file
 
+    if(ep!=NO_SQ) key^= Zobrist::ep_file[file_of(ep)];
     ep = (fl == DOUBLE_PUSH) ? (from + to) / 2 : NO_SQ;
+    if(ep!=NO_SQ) key^= Zobrist::ep_file[file_of(ep)];
     if (type_of(moving) == PAWN || st.captured != NO_PIECE) halfmove = 0;
+    key^= Zobrist::castling[castling];
     castling &= CastlingMask[from] & CastlingMask[to];
+    key^= Zobrist::castling[castling];
     if (us == BLACK) fullmove++;
     side = them;
+    key^= Zobrist::side;
     history.push_back(st);
 
     if (is_square_attacked(king_sq(us), them)) {  // we left our king hanging
@@ -214,6 +224,21 @@ void Position::unmake_move() {
     castling = st.castling;
     ep = st.ep;
     halfmove = st.halfmove;
+    key = st.key;
+}
+
+uint64_t Position::compute_key() const {
+    uint64_t k = 0;
+    for (int sq=0;sq<64;sq++){
+        Piece p = board[sq];
+        if (p!=NO_PIECE){
+            k^= Zobrist::piece[p][sq];
+        }
+    }
+    if(side==BLACK) k^= Zobrist::side;
+    k^=Zobrist::castling[castling];
+    if (ep!=NO_SQ) k^= Zobrist::ep_file[file_of(ep)];
+    return k;
 }
 
 Move Position::parse_uci_move(const std::string& s) {
