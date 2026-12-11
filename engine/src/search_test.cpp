@@ -10,6 +10,19 @@
 
 namespace {
 
+// Play space-separated UCI moves on pos.
+void play(Position& pos, const std::string& moves) {
+    std::string tok;
+    for (size_t i = 0; i <= moves.size(); i++) {
+        if (i == moves.size() || moves[i] == ' ') {
+            if (!tok.empty()) pos.make_move(pos.parse_uci_move(tok));
+            tok.clear();
+        } else {
+            tok += moves[i];
+        }
+    }
+}
+
 // Colour-flip a FEN: mirror the board top to bottom, swap piece colours,
 // side to move, castling rights and the en-passant rank. A correct evaluation
 // gives the flipped position exactly the same (side-to-move) score.
@@ -157,6 +170,79 @@ bool search_test() {
         passed += ok;
         std::printf("%-28s %s\n", "eval: colour symmetry", ok ? "OK" : "FAIL");
         if (!ok) std::printf("    hint: Black's index must be White's mirrored top to bottom (same file, flipped rank)\n");
+    }
+
+
+    // ---- draws: repetition and the 50-move rule ----
+    {
+        struct RepCase {
+            const char* name;
+            const char* fen;
+            const char* moves;
+            bool expected;
+        };
+        static const RepCase Reps[] = {
+            {"knights out and back", START_FEN, "g1f3 g8f6 f3g1 f6g8", true},
+            {"one move short", START_FEN, "g1f3 g8f6 f3g1", false},
+            {"repeat after pawn moves", START_FEN, "e2e4 e7e5 g1f3 g8f6 f3g1 f6g8 g1f3 g8f6", true},
+            {"castling right lost", "4k3/8/8/8/8/8/8/4K2R w K - 0 1", "h1h2 e8d8 h2h1 d8e8", false},
+            {"FEN halfmove 50, no history", "4k3/8/8/8/8/8/8/4K2R w K - 50 40", "", false},
+        };
+        bool ok = true;
+        for (const auto& c : Reps) {
+            Position p(c.fen);
+            play(p, c.moves);
+            if (p.is_repetition() != c.expected) {
+                ok = false;
+                std::printf("    %s: got %s, expected %s\n", c.name, p.is_repetition() ? "true" : "false",
+                            c.expected ? "true" : "false");
+            }
+        }
+        total++;
+        passed += ok;
+        std::printf("%-28s %s\n", "draw: is_repetition", ok ? "OK" : "FAIL");
+        if (!ok) std::printf("    hint: compare key with earlier history[].key, back to the last irreversible move\n");
+    }
+    {
+        // White is lost (two queens down) but Ng1-f3 repeats an earlier position.
+        Position p("4k3/8/8/8/8/8/qq6/6NK w - - 0 1");
+        play(p, "g1f3 e8d8 f3g1 d8e8");
+        SearchLimits lim;
+        lim.depth = 3;
+        SearchResult r = searcher.think(p, lim, false);
+        std::string got = move_to_uci(r.best);
+        bool ok = got == "g1f3" && r.score == 0;
+        total++;
+        passed += ok;
+        std::printf("%-28s depth 3  best %-6s score %6d  %s\n", "draw: take the repetition", got.c_str(), r.score,
+                    ok ? "OK" : "FAIL");
+        if (!ok) std::printf("    hint: negamax must score a repeated position as a draw (0)\n");
+    }
+    {
+        // Same lost position, but every move reaches the 50-move limit.
+        Position p("4k3/8/8/8/8/8/qq6/6NK w - - 99 80");
+        SearchLimits lim;
+        lim.depth = 3;
+        SearchResult r = searcher.think(p, lim, false);
+        bool ok = r.score == 0;
+        total++;
+        passed += ok;
+        std::printf("%-28s depth 3  best %-6s score %6d  %s\n", "draw: 50-move rule", move_to_uci(r.best).c_str(),
+                    r.score, ok ? "OK" : "FAIL");
+        if (!ok) std::printf("    hint: halfmove counts plies; the rule is 50 moves by EACH side\n");
+    }
+    {
+        // Same position at halfmove 60: only 30 moves each, so NOT a draw yet.
+        Position p("4k3/8/8/8/8/8/qq6/6NK w - - 60 80");
+        SearchLimits lim;
+        lim.depth = 3;
+        SearchResult r = searcher.think(p, lim, false);
+        bool ok = r.score < -1000;
+        total++;
+        passed += ok;
+        std::printf("%-28s depth 3  best %-6s score %6d  %s\n", "draw: not yet at 30 moves", move_to_uci(r.best).c_str(),
+                    r.score, ok ? "OK" : "FAIL");
+        if (!ok) std::printf("    hint: halfmove 60 is 30 moves each; the 50-move rule must not fire yet\n");
     }
 
     std::printf("\n%d/%d passed\n", passed, total);

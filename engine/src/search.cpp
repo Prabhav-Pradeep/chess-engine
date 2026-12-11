@@ -2,13 +2,14 @@
 #include "ordering.h"
 #include <algorithm>
 #include <string>
-
+#include "position.h"
 #include "eval.h"
 #include "movegen.h"
 #include "uci.h"
 int Searcher::negamax(Position& pos, int depth, int ply, int alpha, int beta) {
-    if(out_of_time()) return 0;
-    if (depth==0) return quiescence(pos, ply, alpha, beta);
+    if (out_of_time()) return 0;
+    if (ply > 0 && (pos.halfmove >= 100 || pos.is_repetition())) return 0;
+    if (depth == 0) return quiescence(pos, ply, alpha, beta);
     int legal_moves = 0;
     MoveList list;
     generate_pseudo_legal(pos, list);
@@ -23,7 +24,7 @@ int Searcher::negamax(Position& pos, int depth, int ply, int alpha, int beta) {
         if(score>=beta) return beta;
         if(score>alpha) alpha = score;
     }
-    if(legal_moves==0){
+    if (legal_moves==0){
         return pos.in_check() ? (-MATE+ply) : 0;
     }
     return alpha;

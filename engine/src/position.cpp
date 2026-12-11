@@ -241,6 +241,17 @@ uint64_t Position::compute_key() const {
     return k;
 }
 
+
+bool Position::is_repetition() const {
+    int n = history.size();
+    for(int i=n-2; i>=n-halfmove && i>=0; i-=2){
+        if(history[i].key==key){
+            return true;
+        }
+    }
+    return false;
+}
+
 Move Position::parse_uci_move(const std::string& s) {
     MoveList list;
     generate_legal(*this, list);

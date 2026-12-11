@@ -54,6 +54,10 @@ public:
     // set_fen and by `chess hash-test` to check the incremental key.
     uint64_t compute_key() const;
 
+    // True if the current position already occurred earlier in the game or
+    // the search (same pieces, side to move, castling and ep: same key).
+    bool is_repetition() const;
+
     Move parse_uci_move(const std::string& s);  // "e2e4" -> the matching legal move, or MOVE_NONE
 
 private:
